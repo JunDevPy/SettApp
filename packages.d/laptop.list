@@ -1,0 +1,6 @@
+# packages.d/laptop.list
+?acpi
+?acpid
+?powertop
+?firmware-atheros
+?firmware-realtek

@@ -1,0 +1,14 @@
+# packages.d/security.list
+!ufw
+!fail2ban
+!python3-systemd          # без него backend=systemd в fail2ban не работает
+apparmor
+apparmor-utils
+unattended-upgrades
+apt-listchanges
+needrestart
+debsecan
+debsums
+libpam-pwquality
+logrotate
+rsyslog

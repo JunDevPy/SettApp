@@ -1,0 +1,6 @@
+# packages.d/cockpit.list
+!cockpit
+cockpit-storaged
+?cockpit-networkmanager
+# cockpit-packagekit НАМЕРЕННО отсутствует: держит apt-lock
+# cockpit-pcp отсутствует в trixie — метрики истории решим на этапе 3

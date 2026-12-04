@@ -1,0 +1,35 @@
+# packages.d/server-1c.list
+# Подготовка ОС под платформу 1С. Саму 1С и СУБД ставит отдельный скрипт.
+!locales
+!fontconfig
+fonts-liberation
+fonts-dejavu-core
+cabextract
+xfonts-utils
+?ttf-mscorefonts-installer
+imagemagick
+libgsf-1-114
+unixodbc
+libkrb5-3
+libgssapi-krb5-2
+libx11-6
+libxext6
+libxrender1
+libsm6
+libice6
+libfontconfig1
+libfreetype6
+libpango-1.0-0
+libcairo2
+libstdc++6
+libgcc-s1
+zlib1g
+liblz4-1
+libzstd1
+libxml2
+libxslt1.1
+libglib2.0-0t64
+libldap2
+libmagickwand-7.q16-10
+?libwebkit2gtk-4.1-0
+?libenchant-2-2

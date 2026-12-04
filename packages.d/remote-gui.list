@@ -1,0 +1,11 @@
+# packages.d/remote-gui.list
+# Аварийная графика: лёгкий XFCE + TigerVNC, только localhost через SSH-туннель.
+!xfce4
+!xfce4-terminal
+!tigervnc-standalone-server
+!dbus-x11
+!xauth
+!x11-xkb-utils
+?xfonts-base
+?xfce4-goodies
+?openssl

@@ -1,0 +1,17 @@
+ca-certificates
+curl
+wget
+gnupg
+jq
+tmux
+htop
+ncdu
+rsync
+less
+bash-completion
+pciutils
+usbutils
+lsof
+strace
+ethtool
+bind9-dnsutils

@@ -1,0 +1,19 @@
+# packages.d/server-base.list
+!openssh-server
+!chrony
+smartmontools
+nvme-cli
+lm-sensors
+iotop
+iftop
+sysstat
+lvm2
+parted
+gdisk
+at
+borgbackup
+?restic
+?cifs-utils
+?smbclient
+?msmtp
+?msmtp-mta
