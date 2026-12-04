@@ -31,6 +31,7 @@ sudo ./settings-ctl.sh doctor                # проверка комплект
 sudo ./settings-ctl.sh collect               # сбор фактов о системе
 sudo ./settings-ctl.sh up --profile server-1c --dry-run   # план без изменений
 sudo ./settings-ctl.sh up --profile server-1c             # применение
+```
 
 | Профиль | Назначение |
 |---|---|
@@ -46,6 +47,7 @@ sudo ./settings-ctl.sh up --profile server-1c             # применение
 
 ## Структура
 
+```text
 SettApp/
 ├── settings-ctl.sh                 # единая точка входа
 ├── settings-common.sh              # общая библиотека
@@ -61,6 +63,7 @@ SettApp/
 ├── README.md
 ├── README_FULL.md                  # полное описание
 └── LICENSE
+```
 
 ## Важно
 
@@ -76,4 +79,4 @@ SettApp/
     Для удалённой разблокировки: активный проводной интерфейс и ключи в authorized_keys.
 
 ## Лицензия
-MIT
+'MIT'
