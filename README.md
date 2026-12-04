@@ -23,7 +23,7 @@
 
 ```bash
 git clone https://github.com/<ваш-аккаунт>/SettApp.git
-cd deb1c-forge
+cd SettApp
 chmod +x *.sh
 
 ./settings-ctl.sh help                       # справка
@@ -67,16 +67,15 @@ SettApp/
 
 ## Важно
 
-    Комплект готовит операционную систему под 1С. Сама платформа 1С и СУБД не устанавливаются — на момент публикации нет лицензий; это отдельный ручной этап (см. README_FULL.md, раздел «Этап 5»).
-    Все действия выполняются с бэкапами в /var/backups/settings и логами в /var/log/settings.
-    Перед применением на боевой машине читайте README_FULL.md.
+Комплект готовит операционную систему под 1С. Сама платформа 1С и СУБД не устанавливаются — на момент публикации нет лицензий; это отдельный ручной этап (см. README_FULL.md, раздел «Этап 5»). Все действия выполняются с бэкапами в /var/backups/settings и логами в /var/log/settings. Перед применением на боевой машине читайте README_FULL.md.
 
 ## Требования
 
-    ОС: Debian 13 (trixie), amd64.
-    Права: root для применения (sudo).
-    Пакеты базово: bash, coreutils, grep, sed, awk, iproute2, apt.
-    Для удалённой разблокировки: активный проводной интерфейс и ключи в authorized_keys.
+ОС: Debian 13 (trixie), amd64.
+Права: root для применения (sudo).
+Пакеты базово: bash, coreutils, grep, sed, awk, iproute2, apt.
+Для удалённой разблокировки: активный проводной интерфейс и ключи в authorized_keys.
 
 ## Лицензия
-'MIT'
+
+    MIT(blob/main/LICENSE)
