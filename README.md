@@ -33,7 +33,7 @@
 ## Быстрый старт
 
 ```bash
-git clone https://github.com/<your-user>/SettApp.git settapp
+git clone https://github.com/JunDevPy/SettApp.git settapp
 cd settapp
 chmod +x *.sh
 
