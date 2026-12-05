@@ -1,20 +1,18 @@
 #!/usr/bin/env bash
 # ============================================================
-# settings-luks-remote-unlock.sh v2.0 — на базе settings-common.sh
+# settings-luks-remote-unlock.sh v2.1 — на базе settings-common.sh
 # Удалённая разблокировка LUKS по SSH из initramfs (dropbear).
-#
-#   sudo ./settings-luks-remote-unlock.sh --dry-run
-#   sudo ./settings-luks-remote-unlock.sh
-#   sudo ./settings-luks-remote-unlock.sh --verify-only
+# По умолчанию DHCP в initramfs — работает в любой сети.
 # ============================================================
 set -Eeuo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=settings-common.sh
 source "$SCRIPT_DIR/settings-common.sh"
 
-VERSION="2.0"
+VERSION="2.1"
 VERIFY_ONLY=0
 UNLOCK_PORT=2222
+NETWORK_MODE="dhcp"
 INIT_IP=""; INIT_GW=""; INIT_MASK=""; INIT_IFACE=""
 KEY_FILE=""
 CLI_PROFILE=""
@@ -25,34 +23,38 @@ usage() {
   cat <<'EOF'
 settings-luks-remote-unlock.sh — разблокировка LUKS по SSH до загрузки ОС.
 
-  --dry-run           показать план, ничего не менять
-  --yes               применить без подтверждения
-  --verify-only       только проверить содержимое initramfs
-  --port <порт>       порт dropbear в initramfs (по умолчанию 2222)
-  --ip <адрес>        статический IP в initramfs
-  --gw <адрес>        шлюз
-  --mask <маска>      маска
+  --dhcp              адрес в initramfs по DHCP (ПО УМОЛЧАНИЮ)
+  --static            прошить статический адрес (для одной постоянной сети)
+  --ip / --gw / --mask  задать статику явно (включает --static)
   --iface <имя>       проводной интерфейс
+  --port <порт>       порт dropbear (по умолчанию 2222)
   --key-file <путь>   authorized_keys для доступа к initramfs
-  --profile <имя>     профиль (для проверки конфликта портов)
+  --profile <имя>     профиль (проверка конфликта портов)
   --config <файл>     альтернативный profile.conf
+  --verify-only       только проверить содержимое initramfs
+  --dry-run           показать план, ничего не менять
+  --yes               без подтверждения
   -h, --help          справка
+
+Рекомендация: DHCP + резервация адреса по MAC на роутере.
 EOF
 }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --dry-run) SC_DRY_RUN=1 ;;
-    --yes) SC_ASSUME_YES=1 ;;
-    --verify-only) VERIFY_ONLY=1 ;;
-    --port) shift; UNLOCK_PORT="${1:-}" ;;
-    --ip) shift; INIT_IP="${1:-}" ;;
-    --gw) shift; INIT_GW="${1:-}" ;;
-    --mask) shift; INIT_MASK="${1:-}" ;;
+    --dhcp) NETWORK_MODE="dhcp" ;;
+    --static) NETWORK_MODE="static" ;;
+    --ip) shift; INIT_IP="${1:-}"; NETWORK_MODE="static" ;;
+    --gw) shift; INIT_GW="${1:-}"; NETWORK_MODE="static" ;;
+    --mask) shift; INIT_MASK="${1:-}"; NETWORK_MODE="static" ;;
     --iface) shift; INIT_IFACE="${1:-}" ;;
+    --port) shift; UNLOCK_PORT="${1:-}" ;;
     --key-file) shift; KEY_FILE="${1:-}" ;;
     --profile) shift; CLI_PROFILE="${1:-}" ;;
     --config) shift; SC_PROFILE_FILE="${1:-$SC_PROFILE_FILE}" ;;
+    --verify-only) VERIFY_ONLY=1 ;;
+    --dry-run) SC_DRY_RUN=1 ;;
+    --yes) SC_ASSUME_YES=1 ;;
     -h|--help) usage; exit 0 ;;
     *) sc_die "Неизвестная опция: $1 (--help)" ;;
   esac
@@ -131,15 +133,23 @@ detect_network() {
   if [[ -d "/sys/class/net/$INIT_IFACE/wireless" ]]; then
     sc_die "$INIT_IFACE — Wi-Fi. В initramfs поддерживается только проводная сеть."
   fi
-  if [[ -z "$INIT_GW" ]]; then INIT_GW="$(sc_default_gw)"; fi
-  local cidr
-  cidr="$(sc_iface_cidr "$INIT_IFACE")"
-  [[ -n "$cidr" ]] || sc_die "У $INIT_IFACE нет IPv4-адреса."
-  INIT_IP="${INIT_IP:-${cidr%%/*}}"
-  INIT_MASK="${INIT_MASK:-$(mask_from_prefix "${cidr##*/}")}"
-  [[ -n "$INIT_GW" ]] || sc_die "Не удалось определить шлюз. Задайте --gw."
   NET_MODULE="$(basename "$(readlink -f "/sys/class/net/$INIT_IFACE/device/driver")" 2>/dev/null || true)"
   [[ -n "$NET_MODULE" ]] || sc_die "Не удалось определить драйвер для $INIT_IFACE."
+
+  local cidr
+  cidr="$(sc_iface_cidr "$INIT_IFACE")"
+  if [[ "$NETWORK_MODE" == static ]]; then
+    [[ -n "$cidr" ]] || sc_die "У $INIT_IFACE нет IPv4-адреса, статику взять некуда."
+    INIT_IP="${INIT_IP:-${cidr%%/*}}"
+    INIT_MASK="${INIT_MASK:-$(mask_from_prefix "${cidr##*/}")}"
+    if [[ -z "$INIT_GW" ]]; then INIT_GW="$(sc_default_gw)"; fi
+    [[ -n "$INIT_GW" ]] || sc_die "Не удалось определить шлюз. Задайте --gw."
+  else
+    if [[ -n "$cidr" ]]; then
+      INIT_IP="${cidr%%/*}"
+    fi
+    INIT_GW="$(sc_default_gw)"
+  fi
 }
 
 detect_keyfile() {
@@ -153,7 +163,7 @@ detect_keyfile() {
   if [[ -z "$KEY_FILE" || ! -s "$KEY_FILE" ]]; then
     if (( SC_DRY_RUN )); then
       sc_warn "authorized_keys не найден (${KEY_FILE:-путь не определён})."
-      sc_warn "Это блокирующее условие: применять настройки без ключа НЕЛЬЗЯ."
+      sc_warn "Применять настройки без ключа НЕЛЬЗЯ."
       KEY_FILE="${KEY_FILE:-<не найден>}"
       return 0
     fi
@@ -161,14 +171,14 @@ detect_keyfile() {
 Парольный вход в dropbear-initramfs отключён: без ключа войти будет нечем."
   fi
   if grep -qE '^(sk-ssh-|sk-ecdsa-)' "$KEY_FILE"; then
-    sc_warn "В $KEY_FILE есть FIDO/аппаратные ключи (sk-*). Dropbear их не поддерживает — они будут исключены."
+    sc_warn "Найдены FIDO-ключи (sk-*) — dropbear их не поддерживает, будут исключены."
   fi
   if ! grep -vE '^(sk-ssh-|sk-ecdsa-)' "$KEY_FILE" \
        | grep -qE '^(ssh-(rsa|ed25519|dss)|ecdsa-sha2-)'; then
-    sc_die "В $KEY_FILE нет ни одного поддерживаемого ключа (нужен ssh-ed25519 / ssh-rsa / ecdsa)."
+    sc_die "В $KEY_FILE нет поддерживаемого ключа (ssh-ed25519 / ssh-rsa / ecdsa)."
   fi
   if grep -qE '^(command=|from=|restrict)' "$KEY_FILE"; then
-    sc_warn "В ключах есть ограничения (command=/from=/restrict) — вход в initramfs может не сработать."
+    sc_warn "В ключах есть ограничения (command=/from=/restrict) — вход может не сработать."
   fi
 }
 
@@ -181,13 +191,20 @@ check_port_conflict() {
   local p
   for p in $CURRENT_SSH_PORTS; do
     if [[ "$p" == "$UNLOCK_PORT" ]]; then
-      sc_die "Порт $UNLOCK_PORT занят рабочим sshd. Разные host-ключи на одном порту
-вызовут 'HOST KEY CHANGED'. Выберите другой порт для dropbear."
+      sc_die "Порт $UNLOCK_PORT занят рабочим sshd — конфликт host-ключей. Выберите другой."
     fi
   done
   if [[ -n "$PLANNED_SSH_PORT" && "$PLANNED_SSH_PORT" == "$UNLOCK_PORT" ]]; then
-    sc_die "Порт $UNLOCK_PORT совпадает с планируемым портом sshd из профиля ($PLANNED_SSH_PORT).
-После применения hardening возникнет конфликт host-ключей. Выберите другой порт."
+    sc_die "Порт $UNLOCK_PORT совпадает с планируемым портом sshd из профиля."
+  fi
+}
+
+ip_line_value() {
+  if [[ "$NETWORK_MODE" == dhcp ]]; then
+    printf 'dhcp'
+  else
+    printf '%s::%s:%s:%s:%s:none' \
+      "$INIT_IP" "$INIT_GW" "$INIT_MASK" "$(hostname -s)" "$INIT_IFACE"
   fi
 }
 
@@ -197,18 +214,21 @@ print_plan() {
 План удалённой разблокировки LUKS  (v$VERSION)
 ============================================================
 LUKS-устройство:       $LUKS_DEV  (mapper: $CRYPT_NAME)
-Опции crypttab:        $CRYPT_OPTS
 /boot:                 $BOOT_SRC  (не зашифрован — OK)
 Интерфейс:             $INIT_IFACE   драйвер: $NET_MODULE
-Адрес в initramfs:     $INIT_IP / $INIT_MASK
-Шлюз:                  $INIT_GW
+Режим сети:            $NETWORK_MODE
+Строка IP:             $(ip_line_value)
+Текущий адрес (справ.):${INIT_IP:-<нет>}  шлюз: ${INIT_GW:-<нет>}
 Порт dropbear:         $UNLOCK_PORT
 sshd сейчас:           $CURRENT_SSH_PORTS
 sshd по профилю:       ${PLANNED_SSH_PORT:-<не задан>}
 Ключи доступа:         $KEY_FILE
-Строка IP:             $INIT_IP::$INIT_GW:$INIT_MASK:$(hostname -s):$INIT_IFACE:none
 ============================================================
 EOF
+  if [[ "$NETWORK_MODE" == dhcp ]]; then
+    sc_log "DHCP: адрес выдаст роутер. Для постоянного адреса сделайте резервацию по MAC."
+    sc_log "MAC: $(cat "/sys/class/net/$INIT_IFACE/address" 2>/dev/null || echo '?')"
+  fi
 }
 
 verify_one() {
@@ -226,35 +246,33 @@ verify_one() {
       if [[ "$hard" == hard ]]; then failed=1; fi
     fi
   }
-  check_item "dropbear (SSH-сервер initramfs)" '(^|/)s?bin/dropbear$|usr/sbin/dropbear' hard
-  check_item "authorized_keys"                 'authorized_keys' hard
-  check_item "cryptroot-unlock"                'cryptroot-unlock' hard
-  check_item "Драйвер $NET_MODULE"             "${NET_MODULE}\.ko" hard
-  check_item "Firmware сетевой карты"          'rtl_nic/|rtl816[89]|firmware/' soft
-  check_item "cryptsetup"                      '(^|/)s?bin/cryptsetup' hard
+  check_item "dropbear"                  '(^|/)s?bin/dropbear$|usr/sbin/dropbear' hard
+  check_item "authorized_keys"           'authorized_keys' hard
+  check_item "cryptroot-unlock"          'cryptroot-unlock' hard
+  check_item "Драйвер $NET_MODULE"       "${NET_MODULE}\.ko" hard
+  check_item "Firmware сетевой карты"    'rtl_nic/|rtl816[89]|firmware/' soft
+  check_item "cryptsetup"                '(^|/)s?bin/cryptsetup' hard
 
   if command -v unmkinitramfs >/dev/null 2>&1; then
-    local td ip_line db_opts
+    local td ip_line
     td="$(mktemp -d)"
     if unmkinitramfs "$img" "$td" >/dev/null 2>&1; then
       ip_line="$(grep -rhs '^IP=' "$td" 2>/dev/null | head -n1 || true)"
       if [[ -n "$ip_line" ]]; then
         printf '  [OK]   Сеть в образе: %s\n' "$ip_line"
+        if [[ "$NETWORK_MODE" == dhcp && "$ip_line" != "IP=dhcp" ]]; then
+          sc_warn "Ожидался IP=dhcp, в образе другое значение — пересоберите initramfs."
+        fi
       else
         printf '  [FAIL] В образе не найдена строка IP=\n'; failed=1
       fi
-      db_opts="$(grep -rhs 'DROPBEAR_OPTIONS' "$td" 2>/dev/null | head -n1 || true)"
-      if [[ -n "$db_opts" ]]; then printf '  [OK]   %s\n' "$db_opts"; fi
     else
-      sc_warn "unmkinitramfs не смог распаковать $img — глубокая проверка пропущена."
+      sc_warn "unmkinitramfs не смог распаковать $img"
     fi
     rm -rf "$td"
   fi
 
-  if (( failed )); then
-    sc_warn "ПРОВЕРКА НЕ ПРОЙДЕНА для $img"
-    return 1
-  fi
+  if (( failed )); then sc_warn "ПРОВЕРКА НЕ ПРОЙДЕНА для $img"; return 1; fi
   return 0
 }
 
@@ -266,7 +284,7 @@ verify_images() {
     found=1
     if ! verify_one "$img"; then rc=1; fi
   done
-  if (( ! found )); then sc_warn "Образы initrd не найдены в /boot"; return 1; fi
+  if (( ! found )); then sc_warn "Образы initrd не найдены"; return 1; fi
   if (( rc )); then
     sc_warn "НЕ перезагружайте машину, пока не устранены пункты [FAIL]."
     return 1
@@ -275,9 +293,7 @@ verify_images() {
   return 0
 }
 
-# ------------------------------------------------------------
-# Основной поток
-# ------------------------------------------------------------
+# ---------- основной поток ----------
 sc_resolve_profile "$CLI_PROFILE"
 PLANNED_SSH_PORT="${SSH_PORT:-}"
 
@@ -292,8 +308,7 @@ fi
 
 detect_keyfile
 print_plan
-
-sc_confirm "Настроить удалённую разблокировку на хосте '$(hostname -s)'?"
+sc_confirm "Настроить разблокировку на хосте '$(hostname -s)'?"
 sc_init_backup settings-luks-remote-unlock
 
 sc_section "Пакеты"
@@ -312,12 +327,11 @@ fi
 if [[ -z "$DB_DIR" ]]; then
   if (( SC_DRY_RUN )); then
     DB_DIR=/etc/dropbear/initramfs
-    sc_log "DRY-RUN: каталог dropbear определится при применении (ожидается $DB_DIR)"
   else
     sc_die "Не удалось определить каталог конфигурации dropbear-initramfs."
   fi
 fi
-sc_log "Каталог конфигурации dropbear: $DB_DIR"
+sc_log "Каталог dropbear: $DB_DIR"
 
 DB_CONF=""
 for f in "$DB_DIR/dropbear.conf" "$DB_DIR/config"; do
@@ -347,8 +361,7 @@ rm -f "$tmp"
 sc_section "Сеть в initramfs"
 sc_write_file /etc/initramfs-tools/conf.d/99-remote-unlock 644 <<EOF
 # Managed by settings-luks-remote-unlock.sh
-DEVICE=$INIT_IFACE
-IP=$INIT_IP::$INIT_GW:$INIT_MASK:$(hostname -s):$INIT_IFACE:none
+IP=$(ip_line_value)
 EOF
 
 sc_section "Сетевые модули"
@@ -379,39 +392,35 @@ if ! verify_images; then
   sc_die "Настройка применена, но проверка не пройдена. Разберитесь ДО перезагрузки."
 fi
 
+ADDR_HINT="${INIT_IP:-<адрес выдаст DHCP>}"
+if [[ "$NETWORK_MODE" == dhcp ]]; then
+  ADDR_HINT="<адрес из DHCP>"
+fi
+
 cat <<EOF
 
 ============================================================
-ГОТОВО. Разблокировка сервера после перезагрузки
+ГОТОВО. Разблокировка после перезагрузки
 ============================================================
-1. Подключение к initramfs (это ещё НЕ рабочая система):
-     ssh -p $UNLOCK_PORT root@$INIT_IP
+1. Узнать адрес, если сеть новая:
+     sudo ./settings-find-host.sh            # с рабочей машины
+   или посмотреть на экране / в списке клиентов роутера.
 
-2. В открывшейся консоли:
+2. Подключиться к initramfs:
+     ssh -p $UNLOCK_PORT root@$ADDR_HINT
+
+3. В консоли initramfs:
      cryptroot-unlock
-   Ввести пароль LUKS. Загрузка продолжится, сессия закроется сама.
+   Ввести пароль LUKS. Сессия закроется сама, загрузка продолжится.
 
-3. Через ~20-40 секунд — рабочая система:
-     ssh -p ${PLANNED_SSH_PORT:-$CURRENT_SSH_PORT} ${SUDO_USER:-user}@$INIT_IP
+4. Рабочая система:
+     ssh -p ${PLANNED_SSH_PORT:-$CURRENT_SSH_PORT} ${SUDO_USER:-user}@$ADDR_HINT
 
-Удобный ~/.ssh/config на рабочей машине:
+Чтобы адрес не менялся: резервация DHCP по MAC
+  $(cat "/sys/class/net/$INIT_IFACE/address" 2>/dev/null || echo '?')
 
-  Host $(hostname -s)-unlock
-      HostName $INIT_IP
-      Port $UNLOCK_PORT
-      User root
-      HostKeyAlias $(hostname -s)-initramfs
-
-  Host $(hostname -s)
-      HostName $INIT_IP
-      Port ${PLANNED_SSH_PORT:-$CURRENT_SSH_PORT}
-      User ${SUDO_USER:-user}
-
-ВНИМАНИЕ:
- - В initramfs нет UFW: порт $UNLOCK_PORT доступен всей локальной сети.
-   Вход только по ключу, парольный вход отключён.
- - Локальный запрос пароля на консоли сохраняется как запасной путь.
- - Перед первой перезагрузкой держите HDMI-кабель и монитор наготове.
- - Бэкапы: $SC_BACKUP_DIR
+ВНИМАНИЕ: в initramfs нет UFW — порт $UNLOCK_PORT доступен всей локальной сети,
+вход только по ключу. Локальный ввод пароля на консоли сохраняется.
+Бэкапы: $SC_BACKUP_DIR
 ============================================================
 EOF
