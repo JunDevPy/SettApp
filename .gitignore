@@ -1,0 +1,58 @@
+# Локальные факты и отчёты collector
+system-facts.env
+settings-report-*.txt
+settings-profile-*.env
+settings-hardening-profiles-*.txt
+
+# Логи и бэкапы
+*.log
+logs/
+backups/
+*.bak
+*.backup
+*.old
+*.disabled
+
+# Приватные ключи и доступы
+authorized_keys
+id_rsa
+id_rsa.pub
+id_ed25519
+id_ed25519.pub
+id_ecdsa
+id_ecdsa.pub
+*.pem
+*.key
+*.p12
+*.pfx
+*.kdbx
+
+# Скачанные артефакты
+*.deb
+*.iso
+*.img
+*.tar.gz
+*.zip
+firmware/
+ventoy/
+rdm-setup.deb.sh
+
+# Временные файлы
+tmp/
+.tmp/
+*.tmp
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Редакторы
+.idea/
+.vscode/
+*.code-workspace
+
+# Python/прочее
+__pycache__/
+*.pyc
+.venv/
